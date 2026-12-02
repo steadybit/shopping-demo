@@ -102,6 +102,9 @@ jobs:
     timeout-minutes: 20
     runs-on: ubuntu-latest
     needs: [ build ]
+    # Without a status function, the implied success() skips this job whenever an upstream job was skipped, as
+    # "changes" is on every run that isn't a push (e.g. a manual rebuild), so no image would be built.
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
     permissions:
       contents: read
       packages: write
@@ -197,6 +200,7 @@ jobs:
   trigger-deployment:
     name: Trigger Deployment
     needs: [docker-image]
+    if: ${{ !cancelled() && needs.docker-image.result == 'success' }}
     runs-on: ubuntu-latest
     concurrency: deploy-to-demo
     steps:
@@ -322,7 +326,7 @@ jobs:
     name: "Release Helm Chart"
     runs-on: ubuntu-latest
     needs: [ test-helm-charts ]
-    if: github.ref == 'refs/heads/main'
+    if: ${{ !cancelled() && needs.test-helm-charts.result == 'success' && github.ref == 'refs/heads/main' }}
 
     permissions:
       contents: write
@@ -360,7 +364,7 @@ jobs:
     name: "Release Helm Chart (develop)"
     runs-on: ubuntu-latest
     needs: [ test-helm-charts ]
-    if: github.ref == 'refs/heads/develop'
+    if: ${{ !cancelled() && needs.test-helm-charts.result == 'success' && github.ref == 'refs/heads/develop' }}
 
     permissions:
       contents: write

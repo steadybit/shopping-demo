@@ -22,6 +22,9 @@ RUN make licenses-report
 # Use minimal image for deployment
 FROM alpine:3.24
 
+# The base image is only republished now and then, so pick up security fixes already in the Alpine repository.
+RUN apk upgrade --no-cache
+
 WORKDIR /app
 
 # Copy the binary from builder
