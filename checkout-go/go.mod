@@ -7,7 +7,7 @@ require (
 	github.com/go-stomp/stomp/v3 v3.2.1
 	github.com/gorilla/mux v1.8.1
 	github.com/prometheus/client_golang v1.25.0
-	github.com/redis/go-redis/v9 v9.24.0
+	github.com/redis/go-redis/v9 v9.24.1
 	github.com/rs/zerolog v1.35.1
 	github.com/steadybit/extension-kit v1.13.0
 	github.com/xdg-go/scram v1.4.0
