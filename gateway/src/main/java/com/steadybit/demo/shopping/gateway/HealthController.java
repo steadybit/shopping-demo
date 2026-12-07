@@ -83,12 +83,15 @@ public class HealthController {
         results.put("gateway", new DependencyStatus("UP", "self", null));
 
         var futures = new java.util.ArrayList<CompletableFuture<Void>>();
-        futures.add(CompletableFuture.runAsync(() -> results.put("fashion-bestseller", checkHttp(urlFashion))));
-        futures.add(CompletableFuture.runAsync(() -> results.put("toys-bestseller", checkHttp(urlToys))));
-        futures.add(CompletableFuture.runAsync(() -> results.put("hot-deals", checkHttp(urlHotDeals))));
-        futures.add(CompletableFuture.runAsync(() -> results.put("checkout", checkHttp(urlCheckout))));
-        futures.add(CompletableFuture.runAsync(() -> results.put("inventory", checkHttp(urlInventory))));
-        futures.add(CompletableFuture.runAsync(() -> results.put("orders", checkTcp(ordersHost, ordersPort))));
+        // A service without endpoint (or host) is not deployed and is left out.
+        addHttpCheck(futures, results, "fashion-bestseller", urlFashion);
+        addHttpCheck(futures, results, "toys-bestseller", urlToys);
+        addHttpCheck(futures, results, "hot-deals", urlHotDeals);
+        addHttpCheck(futures, results, "checkout", urlCheckout);
+        addHttpCheck(futures, results, "inventory", urlInventory);
+        if (ordersHost != null && !ordersHost.isBlank()) {
+            futures.add(CompletableFuture.runAsync(() -> results.put("orders", checkTcp(ordersHost, ordersPort))));
+        }
         if (notificationHost != null) {
             futures.add(CompletableFuture.runAsync(() -> results.put("notification", checkTcp(notificationHost, notificationPort))));
         }
@@ -116,6 +119,12 @@ public class HealthController {
             }
         }
         return ordered;
+    }
+
+    private void addHttpCheck(java.util.List<CompletableFuture<Void>> futures, Map<String, DependencyStatus> results, String name, String url) {
+        if (url != null && !url.isBlank()) {
+            futures.add(CompletableFuture.runAsync(() -> results.put(name, checkHttp(url))));
+        }
     }
 
     private DependencyStatus checkHttp(String url) {

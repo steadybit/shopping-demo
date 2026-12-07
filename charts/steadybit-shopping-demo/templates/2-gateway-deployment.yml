@@ -1,4 +1,10 @@
 {{- if .Values.gateway.enabled -}}
+{{- $go := include "shop.gateway.go" . -}}
+{{- $image := .Values.gateway.image -}}
+{{- if $go }}
+{{- /* An unset tag follows gateway.image.tag: the images of one commit share their tags. */}}
+{{- $image = dict "name" .Values.gateway.goImage.name "tag" (.Values.gateway.goImage.tag | default .Values.gateway.image.tag) -}}
+{{- end }}
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -37,7 +43,7 @@ spec:
       {{- end }}
     spec:
       serviceAccountName: steadybit-demo
-      {{- if .Values.gateway.extraTrustedCAs.existingSecret }}
+      {{- if and .Values.gateway.extraTrustedCAs.existingSecret (not $go) }}
       # A JVM reads its truststore once, at startup, and cannot be told to trust
       # an extra authority on top of the default one - it takes a single
       # truststore or none. So build a copy of the JDK's own cacerts with the
@@ -67,7 +73,7 @@ spec:
               mountPath: /truststore
       {{- end }}
       containers:
-        - image: {{ .Values.gateway.image.name}}:{{ .Values.gateway.image.tag }}
+        - image: {{ $image.name }}:{{ $image.tag }}
           imagePullPolicy: Always
           name: gateway
           resources: {{ toYaml .Values.gateway.resources | nindent 14 }}
@@ -75,8 +81,16 @@ spec:
             - containerPort: 8080
               protocol: TCP
           env:
+            {{- if $go }}
+            {{- if .Values.gateway.extraTrustedCAs.existingSecret }}
+            # Go trusts the image's CA bundle plus every certificate in these directories.
+            - name: SSL_CERT_DIR
+              value: /extra-cas
+            {{- end }}
+            {{- else }}
             - name: JAVA_TOOL_OPTIONS
               value: "-Dsun.net.inetaddr.ttl=0{{ if .Values.gateway.extraTrustedCAs.existingSecret }} -Djavax.net.ssl.trustStore=/truststore/cacerts -Djavax.net.ssl.trustStorePassword=changeit{{ end }}"
+            {{- end }}
             - name: DD_SERVICE
               valueFrom:
                 fieldRef:
@@ -85,17 +99,23 @@ spec:
               valueFrom:
                 fieldRef:
                   fieldPath: metadata.labels['tags.datadoghq.com/version']
+            # An empty endpoint tells the gateway the service is not deployed: its
+            # category stays empty and it is left out of the health overview.
             - name: rest.endpoint.fashion
-              value: {{ .Values.global.endpoints.bestsellerFashion }}
+              value: {{ if include "shop.fashion.enabled" . }}{{ .Values.global.endpoints.bestsellerFashion | quote }}{{ else }}""{{ end }}
             - name: rest.endpoint.toys
-              value: {{ .Values.global.endpoints.bestsellerToys }}
+              value: {{ if .Values.bestsellerToys.enabled }}{{ .Values.global.endpoints.bestsellerToys | quote }}{{ else }}""{{ end }}
             - name: rest.endpoint.hotdeals
-              value: {{ .Values.global.endpoints.hotDeals }}
+              value: {{ if include "shop.hotDeals.enabled" . }}{{ .Values.global.endpoints.hotDeals | quote }}{{ else }}""{{ end }}
             - name: rest.endpoint.checkout
-              value: {{ .Values.global.endpoints.checkout }}
+              value: {{ if .Values.checkout.enabled }}{{ .Values.global.endpoints.checkout | quote }}{{ else }}""{{ end }}
             - name: rest.endpoint.inventory
-              value: {{ .Values.global.endpoints.inventory }}
-            {{- if .Values.activemq.enabled }}
+              value: {{ if .Values.inventory.enabled }}{{ .Values.global.endpoints.inventory | quote }}{{ else }}""{{ end }}
+            {{- if not (include "shop.orders.enabled" .) }}
+            - name: HEALTH_ORDERS_HOST
+              value: ""
+            {{- end }}
+            {{- if include "shop.activemq.enabled" . }}
             - name: HEALTH_ACTIVEMQ_HOST
               value: "activemq"
             {{- end }}
@@ -115,27 +135,32 @@ spec:
             - name: HEALTH_NOTIFICATION_HOST
               value: "notification"
             {{- end }}
+          {{- include "shop.startupProbe" (dict "path" "/actuator/health/liveness" "port" 8080) | nindent 10 }}
           livenessProbe:
             httpGet:
               path: /actuator/health/liveness
               port: 8080
-            initialDelaySeconds: 60
             timeoutSeconds: 3
             periodSeconds: 10
           readinessProbe:
             httpGet:
               path: /actuator/health/readiness
               port: 8080
-            initialDelaySeconds: 60
             timeoutSeconds: 5
             periodSeconds: 10
           volumeMounts:
             - name: work-dir
               mountPath: /work
             {{- if .Values.gateway.extraTrustedCAs.existingSecret }}
+            {{- if $go }}
+            - name: extra-cas
+              mountPath: /extra-cas
+              readOnly: true
+            {{- else }}
             - name: java-truststore
               mountPath: /truststore
               readOnly: true
+            {{- end }}
             {{- end }}
       volumes:
         - name: work-dir
@@ -152,9 +177,11 @@ spec:
               - key: {{ . }}
                 path: {{ . }}
               {{- end }}
+        {{- if not $go }}
         - name: java-truststore
           emptyDir:
             sizeLimit: 16Mi
+        {{- end }}
         {{- end }}
       {{- with .Values.gateway.nodeSelector }}
       nodeSelector:

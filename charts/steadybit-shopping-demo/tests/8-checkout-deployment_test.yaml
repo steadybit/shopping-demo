@@ -20,3 +20,28 @@ tests:
         podDisruptionBudget: true
     asserts:
       - matchSnapshot: { }
+  - it: logs orders when no message broker is deployed
+    set:
+      lite: true
+    documentIndex: 0
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: { name: CHECKOUT_PUBLISHER, value: log }
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content: { name: SPRING_ACTIVEMQ_BROKER_URL, value: "activemq:61613" }
+
+  - it: publishes to Kafka in lite mode when Kafka is enabled
+    set:
+      lite: true
+      kafka:
+        enabled: true
+    documentIndex: 0
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content: { name: CHECKOUT_PUBLISHER, value: log }
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: { name: KAFKA_BROKERS, value: "RELEASE-NAME-kafka:9092" }

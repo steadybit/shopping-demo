@@ -1,4 +1,4 @@
-{{- if .Values.activemq.enabled -}}
+{{- if include "shop.activemq.enabled" . -}}
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -64,6 +64,13 @@ spec:
               valueFrom:
                 fieldRef:
                   fieldPath: metadata.labels['tags.datadoghq.com/version']
+          # ActiveMQ is a JVM too: give it time to start before liveness counts.
+          startupProbe:
+            tcpSocket:
+              port: 61616
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 60
           livenessProbe:
             exec:
               command:

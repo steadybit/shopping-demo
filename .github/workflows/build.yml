@@ -117,6 +117,8 @@ jobs:
           - {folder: bestseller-toys-go}
           - {folder: checkout-go}
           - {folder: gateway}
+          # Built from the repository root, for the shopping UI it serves.
+          - {folder: gateway-go, context: .}
           - {folder: hot-deals}
           - {folder: inventory-service-mock-go, name: inventory-go}
           - {folder: notification-go}
@@ -177,7 +179,7 @@ jobs:
           DOCKER_BUILD_RECORD_UPLOAD: "false"
         id: image
         with:
-          context: ${{ matrix.image.folder }}
+          context: ${{ matrix.image.context || matrix.image.folder }}
           file: ${{ matrix.image.folder }}/Dockerfile
           push: ${{ github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main' }}
           load: ${{ github.ref != 'refs/heads/develop' && github.ref != 'refs/heads/main' }}

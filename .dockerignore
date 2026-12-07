@@ -1,0 +1,7 @@
+# Only for images built with the repository root as context (gateway-go).
+.git
+**/node_modules
+**/target
+shopping-ui/build
+gateway-go/licenses
+gateway-go/gateway
