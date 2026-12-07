@@ -74,6 +74,57 @@ The health endpoint dynamically includes only deployed components — services b
 
 ## Deploying the Application
 
+### Requirements
+
+What the demo and the Steadybit agent with its default extensions (container, host, HTTP, Kubernetes) need
+together on one node, Kubernetes' own system pods included. Measured on minikube 1.38 (docker driver):
+
+| Setup                   | Minimum               | Recommended           | CPU requested | Memory in use | Ready after |
+|-------------------------|-----------------------|-----------------------|---------------|---------------|-------------|
+| Full demo + agent       | 3 CPUs, 4 GiB memory  | 4 CPUs, 6 GiB memory  | 2250m         | 2.3 GiB       | ~75s        |
+| Lite demo (`lite=true`) | 2 CPUs, 3 GiB memory  | 2 CPUs, 3 GiB memory  | 1850m         | 1.3 GiB       | ~25s        |
+
+It is the CPU *requests* that decide: on a node of 2 CPUs, the full demo takes 1650m and the agent stays `Pending`.
+
+On minikube:
+
+```sh
+minikube start --cpus 4 --memory 6g     # full demo
+minikube start --cpus 2 --memory 3g     # lite demo
+```
+
+With minikube's docker driver, kind or Docker Desktop's Kubernetes, the cluster gets no more than Docker itself has,
+whatever `--cpus` says: raise the limits in Docker Desktop first (Settings > Resources). Check what the node offers
+with `kubectl get nodes -o jsonpath='{.items[*].status.allocatable}'`.
+
+### Lite mode
+
+For small machines: `--set lite=true` deploys the gateway in Go, toys, inventory and checkout - no JVM at all. Fashion,
+hot deals, ActiveMQ and orders are left out; the gateway answers their categories with empty lists and leaves them out of
+the health overview, and checkout logs orders instead of publishing them (unless `kafka.enabled=true`).
+
+```sh
+helm upgrade steadybit-shopping-demo \
+    --install \
+    --wait \
+    --timeout 5m0s \
+    --set gateway.service.type=ClusterIP \
+    --set lite=true \
+    steadybit-shopping-demo/steadybit-shopping-demo
+```
+
+The Go gateway is also available on its own, next to the Java services: `--set gateway.implementation=go`.
+
+### Troubleshooting
+
+- **Pods stay `Pending`** (`kubectl describe pod` says `Insufficient cpu` or `Insufficient memory`): the node is too small.
+  Give minikube - and Docker Desktop - more CPUs and memory, or use lite mode.
+- **Pods restart again and again** (`kubectl get pods` shows a growing `RESTARTS` count, `kubectl describe pod` says
+  `Liveness probe failed`): the node is overloaded. The Java services get up to 5 minutes to start (startup probe); if
+  they need longer, the machine is too slow for the full demo - use lite mode.
+- **checkout restarts a few times right after the installation**: it waits for ActiveMQ, which takes longer to start.
+  It settles on its own.
+
 ### Installation via Helm
 
 ```sh
