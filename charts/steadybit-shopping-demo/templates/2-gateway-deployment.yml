@@ -99,19 +99,22 @@ spec:
               valueFrom:
                 fieldRef:
                   fieldPath: metadata.labels['tags.datadoghq.com/version']
-            # An empty endpoint tells the gateway the service is not deployed: its
-            # category stays empty and it is left out of the health overview.
+            # A service's `enabled: false` only keeps it out of this cluster: its
+            # endpoint may point elsewhere (toys on ECS, for instance), so it is
+            # kept. Only lite mode, which deploys no fashion, hot-deals or orders,
+            # empties theirs: the gateway leaves a service with an empty endpoint
+            # out of /products and of the health overview.
             - name: rest.endpoint.fashion
-              value: {{ if include "shop.fashion.enabled" . }}{{ .Values.global.endpoints.bestsellerFashion | quote }}{{ else }}""{{ end }}
+              value: {{ if .Values.lite }}""{{ else }}{{ .Values.global.endpoints.bestsellerFashion | quote }}{{ end }}
             - name: rest.endpoint.toys
-              value: {{ if .Values.bestsellerToys.enabled }}{{ .Values.global.endpoints.bestsellerToys | quote }}{{ else }}""{{ end }}
+              value: {{ .Values.global.endpoints.bestsellerToys | quote }}
             - name: rest.endpoint.hotdeals
-              value: {{ if include "shop.hotDeals.enabled" . }}{{ .Values.global.endpoints.hotDeals | quote }}{{ else }}""{{ end }}
+              value: {{ if .Values.lite }}""{{ else }}{{ .Values.global.endpoints.hotDeals | quote }}{{ end }}
             - name: rest.endpoint.checkout
-              value: {{ if .Values.checkout.enabled }}{{ .Values.global.endpoints.checkout | quote }}{{ else }}""{{ end }}
+              value: {{ .Values.global.endpoints.checkout | quote }}
             - name: rest.endpoint.inventory
-              value: {{ if .Values.inventory.enabled }}{{ .Values.global.endpoints.inventory | quote }}{{ else }}""{{ end }}
-            {{- if not (include "shop.orders.enabled" .) }}
+              value: {{ .Values.global.endpoints.inventory | quote }}
+            {{- if .Values.lite }}
             - name: HEALTH_ORDERS_HOST
               value: ""
             {{- end }}
