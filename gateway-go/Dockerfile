@@ -20,7 +20,7 @@ COPY gateway-go/ ./
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w" -o gateway .
 RUN make licenses-report
 
-FROM alpine:3.24
+FROM alpine:3.25
 
 # The base image is only republished now and then, so pick up security fixes already in the Alpine repository.
 RUN apk upgrade --no-cache
