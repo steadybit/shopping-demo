@@ -26,8 +26,8 @@ github.com/prometheus/procfs v0.22.0 h1:6q9+/JL9IKAPbCmBrv9n5O5Ty3NKnciV5X7YGw0o
 github.com/prometheus/procfs v0.22.0/go.mod h1:CvmFr/GVhIjIvWJZW3tgkODBQMRIf0EyWMQLHCHab58=
 github.com/rs/zerolog v1.35.1 h1:m7xQeoiLIiV0BCEY4Hs+j2NG4Gp2o2KPKmhnnLiazKI=
 github.com/rs/zerolog v1.35.1/go.mod h1:EjML9kdfa/RMA7h/6z6pYmq1ykOuA8/mjWaEvGI+jcw=
-github.com/steadybit/extension-kit v1.13.1 h1:7N2J+smaDdfhIZbROrGakn4yqYjqQSxtoxM+BvvaWj8=
-github.com/steadybit/extension-kit v1.13.1/go.mod h1:fsXrIlfuq4vtTt9rrUKIbkACrmNNuV8wpAQZ7dtnqIs=
+github.com/steadybit/extension-kit v1.13.2 h1:KeZpqNlf5wmobukSffxuilO1hGIfhk+C0YKnxdoAh7M=
+github.com/steadybit/extension-kit v1.13.2/go.mod h1:fsXrIlfuq4vtTt9rrUKIbkACrmNNuV8wpAQZ7dtnqIs=
 github.com/stretchr/testify v1.12.1 h1:EuwCh5fleGS7H32xRwO3wRGT7DxrDhLAT6FF8MpWDWE=
 github.com/stretchr/testify v1.12.1/go.mod h1:MDEgiDPPsNp5cuIrHPPCyornHKgEVbtFUmoNlxoYthg=
 go.uber.org/goleak v1.3.0 h1:2K3zAYmnTNqV73imy9J1T3WC+gmCePx2hEGkimedGto=
