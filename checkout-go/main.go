@@ -57,9 +57,13 @@ func main() {
 		log.Info().Msg("Using in-memory cart repository")
 	}
 
-	// Select publisher: Kafka if KAFKA_BROKERS is set, otherwise STOMP/ActiveMQ.
+	// Select publisher: none if CHECKOUT_PUBLISHER=log (no broker deployed), Kafka if
+	// KAFKA_BROKERS is set, otherwise STOMP/ActiveMQ.
 	var publisher messaging.Publisher
-	if kafkaBrokers, ok := os.LookupEnv("KAFKA_BROKERS"); ok {
+	if os.Getenv("CHECKOUT_PUBLISHER") == "log" {
+		publisher = messaging.LogPublisher{}
+		log.Info().Msg("No message broker: orders are logged, not published")
+	} else if kafkaBrokers, ok := os.LookupEnv("KAFKA_BROKERS"); ok {
 		kafkaProducer, err := kafka_wrapper.NewKafkaProducer(kafkaBrokers, "order_created")
 		if err != nil {
 			log.Fatal().Err(err).Msg("Failed to create Kafka producer")

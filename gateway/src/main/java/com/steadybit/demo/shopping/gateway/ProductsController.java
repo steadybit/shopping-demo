@@ -111,7 +111,15 @@ public class ProductsController {
                 .flatMap(transformer -> Mono.just(new Products(transformer.getT1(), transformer.getT2(), transformer.getT3())));
     }
 
+    // An empty endpoint means the category's service is not deployed (e.g. the chart's lite mode).
+    private static boolean notDeployed(String url) {
+        return url == null || url.isBlank();
+    }
+
     private List<Product> getProduct(String url) {
+        if (notDeployed(url)) {
+            return Collections.emptyList();
+        }
         return this.restClientWithoutTimeout.get().uri(url).retrieve().body(this.productListTypeReference);
     }
 
@@ -125,6 +133,9 @@ public class ProductsController {
     }
 
     private List<Product> getProductWithTimeout(String url) {
+        if (notDeployed(url)) {
+            return Collections.emptyList();
+        }
         try {
             return this.restClient.get().uri(url).retrieve().body(this.productListTypeReference);
         } catch (RestClientException e) {
@@ -134,6 +145,9 @@ public class ProductsController {
     }
 
     private Mono<List<Product>> getProductReactive(String uri) {
+        if (notDeployed(uri)) {
+            return Mono.just(Collections.emptyList());
+        }
         return this.webClient.get().uri(uri)
                 .retrieve()
                 .bodyToFlux(this.productTypeReference)

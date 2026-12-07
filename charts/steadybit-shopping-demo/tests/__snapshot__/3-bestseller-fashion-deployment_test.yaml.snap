@@ -45,7 +45,6 @@ manifest should match snapshot:
                 httpGet:
                   path: /actuator/health/liveness
                   port: 8082
-                initialDelaySeconds: 60
                 periodSeconds: 10
                 timeoutSeconds: 3
               name: fashion-bestseller
@@ -56,7 +55,6 @@ manifest should match snapshot:
                 httpGet:
                   path: /actuator/health/readiness
                   port: 8082
-                initialDelaySeconds: 60
                 periodSeconds: 10
                 timeoutSeconds: 5
               resources:
@@ -68,6 +66,13 @@ manifest should match snapshot:
                   cpu: 100m
                   ephemeral-storage: 100Mi
                   memory: 128Mi
+              startupProbe:
+                failureThreshold: 60
+                httpGet:
+                  path: /actuator/health/liveness
+                  port: 8082
+                periodSeconds: 5
+                timeoutSeconds: 3
           imagePullSecrets:
             - name: regcredinternal
           serviceAccountName: steadybit-demo
@@ -145,7 +150,6 @@ manifest should match snapshot replica count:
                 httpGet:
                   path: /actuator/health/liveness
                   port: 8082
-                initialDelaySeconds: 60
                 periodSeconds: 10
                 timeoutSeconds: 3
               name: fashion-bestseller
@@ -156,7 +160,6 @@ manifest should match snapshot replica count:
                 httpGet:
                   path: /actuator/health/readiness
                   port: 8082
-                initialDelaySeconds: 60
                 periodSeconds: 10
                 timeoutSeconds: 5
               resources:
@@ -168,6 +171,13 @@ manifest should match snapshot replica count:
                   cpu: 100m
                   ephemeral-storage: 100Mi
                   memory: 128Mi
+              startupProbe:
+                failureThreshold: 60
+                httpGet:
+                  path: /actuator/health/liveness
+                  port: 8082
+                periodSeconds: 5
+                timeoutSeconds: 3
           imagePullSecrets:
             - name: regcredinternal
           serviceAccountName: steadybit-demo

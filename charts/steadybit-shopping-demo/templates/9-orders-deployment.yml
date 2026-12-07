@@ -1,4 +1,4 @@
-{{- if .Values.orders.enabled -}}
+{{- if include "shop.orders.enabled" . -}}
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -70,7 +70,7 @@ spec:
             - containerPort: 8086
               protocol: TCP
           env:
-            {{- if and .Values.activemq.enabled (not .Values.kafka.enabled) }}
+            {{- if and (include "shop.activemq.enabled" .) (not .Values.kafka.enabled) }}
             - name: ACTIVEMQ_BROKER_HOST
               value: {{.Values.orders.activeMQ.host}}
             {{- end }}

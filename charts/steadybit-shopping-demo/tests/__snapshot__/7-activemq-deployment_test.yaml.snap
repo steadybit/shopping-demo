@@ -82,6 +82,12 @@ manifest should match snapshot:
                   cpu: 50m
                   ephemeral-storage: 100Mi
                   memory: 128Mi
+              startupProbe:
+                failureThreshold: 60
+                periodSeconds: 5
+                tcpSocket:
+                  port: 61616
+                timeoutSeconds: 3
               volumeMounts:
                 - mountPath: /opt/activemq/conf/activemq.xml
                   name: activemq-config
@@ -271,6 +277,12 @@ manifest should match snapshot replica count:
                   cpu: 50m
                   ephemeral-storage: 100Mi
                   memory: 128Mi
+              startupProbe:
+                failureThreshold: 60
+                periodSeconds: 5
+                tcpSocket:
+                  port: 61616
+                timeoutSeconds: 3
               volumeMounts:
                 - mountPath: /opt/activemq/conf/activemq.xml
                   name: activemq-config

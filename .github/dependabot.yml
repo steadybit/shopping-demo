@@ -12,6 +12,7 @@ updates:
   directories:
     - "/bestseller-toys-go"
     - "/checkout-go"
+    - "/gateway-go"
     - "/inventory-service-mock-go"
     - "/notification-go"
     - "/order-go"
@@ -29,6 +30,7 @@ updates:
     - "/bestseller-toys-go"
     - "/checkout-go"
     - "/gateway"
+    - "/gateway-go"
     - "/hot-deals"
     - "/inventory-service-mock-go"
     - "/notification-go"

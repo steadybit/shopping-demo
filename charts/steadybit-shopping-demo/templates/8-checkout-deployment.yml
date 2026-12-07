@@ -48,9 +48,13 @@ spec:
           env:
             - name: SPRING_PROFILES_ACTIVE
               value: "kubernetes"
-            {{- if and .Values.activemq.enabled (not .Values.kafka.enabled) }}
+            {{- if and (include "shop.activemq.enabled" .) (not .Values.kafka.enabled) }}
             - name: SPRING_ACTIVEMQ_BROKER_URL
               value: {{.Values.checkout.activeMQ.host}}
+            {{- else if not .Values.kafka.enabled }}
+            # No message broker deployed: log orders instead of publishing them.
+            - name: CHECKOUT_PUBLISHER
+              value: log
             {{- end }}
             - name: DD_SERVICE
               valueFrom:
