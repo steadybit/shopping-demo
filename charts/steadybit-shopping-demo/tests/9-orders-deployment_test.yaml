@@ -20,3 +20,9 @@ tests:
         podDisruptionBudget: true
     asserts:
       - matchSnapshot: { }
+  - it: is left out in lite mode
+    set:
+      lite: true
+    asserts:
+      - hasDocuments:
+          count: 0

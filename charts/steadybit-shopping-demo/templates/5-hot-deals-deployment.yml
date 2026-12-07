@@ -1,4 +1,4 @@
-{{- if .Values.hotDeals.enabled -}}
+{{- if include "shop.hotDeals.enabled" . -}}
 ---
 apiVersion: v1
 kind: ConfigMap
@@ -106,18 +106,17 @@ spec:
                   fieldPath: metadata.labels['tags.datadoghq.com/version']
             - name: rest.endpoint.inventory
               value: {{ .Values.global.endpoints.inventory }}
+          {{- include "shop.startupProbe" (dict "path" "/actuator/health/liveness" "port" 8099) | nindent 10 }}
           livenessProbe:
             httpGet:
               path: /actuator/health/liveness
               port: 8099
-            initialDelaySeconds: 60
             timeoutSeconds: 3
             periodSeconds: 10
           readinessProbe:
             httpGet:
               path: /actuator/health/readiness
               port: 8099
-            initialDelaySeconds: 60
             timeoutSeconds: 3
             periodSeconds: 10
           resources: {{ toYaml .Values.hotDeals.resources | nindent 14 }}
@@ -126,18 +125,17 @@ spec:
           imagePullPolicy: Always
           ports:
             - containerPort: 8083
+          {{- include "shop.startupProbe" (dict "path" "/actuator/health/liveness" "port" 8083) | nindent 10 }}
           livenessProbe:
             httpGet:
               path: /actuator/health/liveness
               port: 8083
-            initialDelaySeconds: 60
             timeoutSeconds: 3
             periodSeconds: 10
           readinessProbe:
             httpGet:
               path: /actuator/health/readiness
               port: 8083
-            initialDelaySeconds: 60
             timeoutSeconds: 5
             periodSeconds: 10
           resources: {{ toYaml .Values.hotDeals.nginx.resources | nindent 14 }}

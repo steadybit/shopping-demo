@@ -27,3 +27,94 @@ tests:
           existingSecret: intercept-ca
     asserts:
       - matchSnapshot: { }
+
+  - it: lite mode runs the Go gateway and tells it which services are not deployed
+    set:
+      lite: true
+    documentIndex: 0
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: ghcr.io/steadybit/gateway-go:develop
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: { name: rest.endpoint.fashion, value: "" }
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: { name: rest.endpoint.hotdeals, value: "" }
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: { name: rest.endpoint.toys, value: "http://toys-bestseller:8081/products" }
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: { name: HEALTH_ORDERS_HOST, value: "" }
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content: { name: HEALTH_ACTIVEMQ_HOST, value: activemq }
+      - notExists:
+          path: spec.template.spec.containers[0].env[?(@.name == "JAVA_TOOL_OPTIONS")]
+
+  - it: the Java gateway has a startup probe, so a slow JVM start is not killed by liveness
+    documentIndex: 0
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].startupProbe.httpGet.path
+          value: /actuator/health/liveness
+      - notExists:
+          path: spec.template.spec.containers[0].livenessProbe.initialDelaySeconds
+
+  - it: manifest should match snapshot with the Go gateway and extra trusted CAs
+    set:
+      gateway:
+        implementation: go
+        extraTrustedCAs:
+          existingSecret: intercept-ca
+    asserts:
+      - matchSnapshot: { }
+
+  - it: the Go gateway follows a pinned gateway.image.tag unless its own tag is set
+    set:
+      lite: true
+      gateway:
+        image:
+          tag: 0123abc
+    documentIndex: 0
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: ghcr.io/steadybit/gateway-go:0123abc
+
+  - it: a string enabled flag still renders
+    set:
+      checkout:
+        enabled: "false"
+    documentIndex: 0
+    asserts:
+      - isKind:
+          of: Deployment
+
+  # demo-develop-demo runs toys on ECS and dev-workshop runs fashion elsewhere:
+  # `enabled: false` keeps a service out of this cluster, not out of the shop.
+  - it: a service disabled in this cluster keeps its endpoint
+    set:
+      bestsellerToys:
+        enabled: false
+      bestsellerFashion:
+        enabled: false
+      orders:
+        enabled: false
+      global:
+        endpoints:
+          bestsellerToys: https://ecs.example.com/products
+          bestsellerFashion: https://fashion.example.com
+    documentIndex: 0
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: { name: rest.endpoint.toys, value: "https://ecs.example.com/products" }
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: { name: rest.endpoint.fashion, value: "https://fashion.example.com" }
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content: { name: HEALTH_ORDERS_HOST, value: "" }

@@ -46,34 +46,52 @@ public class Resilience4jProductService {
 
     @Retry(name = "fashion", fallbackMethod = "getProductsFallbackRetry")
     public List<Product> getFashionWithRetry() {
+        if (this.urlFashion == null || this.urlFashion.isBlank()) {
+            return Collections.emptyList();
+        }
         return this.restClient.get().uri(this.urlFashion).retrieve().body(this.productListTypeReference);
     }
 
     @Retry(name = "toys", fallbackMethod = "getProductsFallbackRetry")
     public List<Product> getToysWithRetry() {
+        if (this.urlToys == null || this.urlToys.isBlank()) {
+            return Collections.emptyList();
+        }
         return this.restClient.get().uri(this.urlToys).retrieve().body(this.productListTypeReference);
     }
 
     @Retry(name = "hotdeals", fallbackMethod = "getProductsFallbackRetry")
     public List<Product> getHotDealsWithRetry() {
+        if (this.urlHotDeals == null || this.urlHotDeals.isBlank()) {
+            return Collections.emptyList();
+        }
         return this.restClient.get().uri(this.urlHotDeals).retrieve().body(this.productListTypeReference);
     }
 
     @Retry(name = "fashion", fallbackMethod = "getProductsFallbackRetry")
     @CircuitBreaker(name = "fashion", fallbackMethod = "getProductsFallbackCircuitBreaker")
     public List<Product> getFashionWithRetryAndCircuitBreaker() {
+        if (this.urlFashion == null || this.urlFashion.isBlank()) {
+            return Collections.emptyList();
+        }
         return this.restClient.get().uri(this.urlFashion).retrieve().body(this.productListTypeReference);
     }
 
     @Retry(name = "toys", fallbackMethod = "getProductsFallbackRetry")
     @CircuitBreaker(name = "toys", fallbackMethod = "getProductsFallbackCircuitBreaker")
     public List<Product> getToysWithRetryAndCircuitBreaker() {
+        if (this.urlToys == null || this.urlToys.isBlank()) {
+            return Collections.emptyList();
+        }
         return this.restClient.get().uri(this.urlToys).retrieve().body(this.productListTypeReference);
     }
 
     @Retry(name = "hotdeals", fallbackMethod = "getProductsFallbackRetry")
     @CircuitBreaker(name = "hotdeals", fallbackMethod = "getProductsFallbackCircuitBreaker")
     public List<Product> getHotDealsWithRetryAndCircuitBreaker() {
+        if (this.urlHotDeals == null || this.urlHotDeals.isBlank()) {
+            return Collections.emptyList();
+        }
         return this.restClient.get().uri(this.urlHotDeals).retrieve().body(this.productListTypeReference);
     }
 

@@ -16,7 +16,10 @@
     "jsx": "react-jsx",
     "noFallthroughCasesInSwitch": true,
     "useUnknownInCatchVariables": false,
-    "baseUrl": "src",
+    "rootDir": "src",
+    // TypeScript 6 no longer loads every @types package: name the ones the UI
+    // needs. vite/client types the style and image imports.
+    "types": ["node", "jest", "vite/client"]
   },
   "include": ["src"]
 }

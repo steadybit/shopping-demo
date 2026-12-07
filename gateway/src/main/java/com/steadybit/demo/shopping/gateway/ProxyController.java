@@ -4,6 +4,8 @@ import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -16,6 +18,7 @@ import org.springframework.web.servlet.view.RedirectView;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
+import java.util.Map;
 
 @Controller
 public class ProxyController {
@@ -53,6 +56,14 @@ public class ProxyController {
 
     private ResponseEntity<?> proxyRequest(String body, HttpHeaders headers, HttpMethod method, HttpServletRequest request, String baseUrl, String proxyPath)
             throws URISyntaxException {
+        // An empty endpoint means the service is not deployed (e.g. the chart's lite mode).
+        if (baseUrl == null || baseUrl.isBlank()) {
+            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(Map.of("status", HttpStatus.SERVICE_UNAVAILABLE.value(),
+                            "error", proxyPath.substring(1) + " is not deployed",
+                            "path", request.getRequestURI()));
+        }
         var path = request.getRequestURI();
         if (path.startsWith(proxyPath)) {
             path = path.substring(proxyPath.length());

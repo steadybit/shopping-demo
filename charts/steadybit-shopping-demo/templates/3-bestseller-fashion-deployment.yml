@@ -1,4 +1,4 @@
-{{- if .Values.bestsellerFashion.enabled -}}
+{{- if include "shop.fashion.enabled" . -}}
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -51,18 +51,17 @@ spec:
                   fieldPath: metadata.labels['tags.datadoghq.com/version']
             - name: rest.endpoint.inventory
               value: {{ .Values.global.endpoints.inventory }}
+          {{- include "shop.startupProbe" (dict "path" "/actuator/health/liveness" "port" 8082) | nindent 10 }}
           livenessProbe:
             httpGet:
               path: /actuator/health/liveness
               port: 8082
-            initialDelaySeconds: 60
             timeoutSeconds: 3
             periodSeconds: 10
           readinessProbe:
             httpGet:
               path: /actuator/health/readiness
               port: 8082
-            initialDelaySeconds: 60
             timeoutSeconds: 5
             periodSeconds: 10
       {{- with .Values.bestsellerFashion.nodeSelector }}

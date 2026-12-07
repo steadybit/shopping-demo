@@ -1,6 +1,11 @@
 # Default values for shopping-demo.
 # This is a YAML-formatted file.
 # Declare variables to be passed into your templates.
+# Lite mode, for small clusters such as a minikube on a laptop: the gateway in Go,
+# toys, inventory and checkout, without any JVM. Leaves out fashion, hot-deals,
+# ActiveMQ and orders whatever their own `enabled` says; checkout logs orders
+# instead of publishing them unless kafka.enabled is set.
+lite: false
 global:
   podAnnotations: {}
   # Endpoints for services to use
@@ -12,12 +17,21 @@ global:
     inventory: "http://inventory:8084/inventory"
 gateway:
   enabled: true
-  # Container image
+  # Implementation of the gateway: "java" (Spring Boot) or "go" (same endpoints,
+  # starts in a second with a fraction of the memory). Lite mode always uses "go".
+  implementation: java
+  # Container image of the Java gateway
   image:
     # Container image name
     name: ghcr.io/steadybit/gateway
     # Container image tag
     tag: develop
+  # Container image of the Go gateway
+  goImage:
+    # Container image name
+    name: ghcr.io/steadybit/gateway-go
+    # Container image tag; empty follows gateway.image.tag, so pinning that tag pins both gateways
+    tag: ""
   # Container resources
   resources:
     requests:
@@ -36,13 +50,14 @@ gateway:
   # behalf with a certificate minted by an authority of your choosing.
   extraTrustedCAs:
     # Name of an existing Secret, in this namespace, holding PEM certificates.
-    # Empty (the default) leaves the gateway on the JDK's stock truststore.
+    # Empty (the default) leaves the gateway on the JDK's stock truststore (Java)
+    # or the image's CA bundle (Go).
     existingSecret: ""
     # Keys within that Secret to import. Each must be a PEM *certificate*; a
     # private key here would fail the import and hold the pod in Init.
     keys:
       - ca.crt
-    # Resources for the init container that builds the truststore
+    # Resources for the init container that builds the truststore (Java only)
     resources:
       requests:
         memory: "64Mi"

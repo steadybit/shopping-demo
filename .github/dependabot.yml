@@ -12,6 +12,7 @@ updates:
   directories:
     - "/bestseller-toys-go"
     - "/checkout-go"
+    - "/gateway-go"
     - "/inventory-service-mock-go"
     - "/notification-go"
     - "/order-go"
@@ -23,12 +24,22 @@ updates:
     - "/bestseller-fashion-lambda"
   schedule:
     interval: "weekly"
+  groups:
+    # react and react-dom must have the exact same version, or the UI and its
+    # tests refuse to start: bump them, and their types, in one pull request.
+    react:
+      patterns:
+        - "react"
+        - "react-dom"
+        - "@types/react"
+        - "@types/react-dom"
 - package-ecosystem: "docker"
   directories:
     - "/bestseller-fashion"
     - "/bestseller-toys-go"
     - "/checkout-go"
     - "/gateway"
+    - "/gateway-go"
     - "/hot-deals"
     - "/inventory-service-mock-go"
     - "/notification-go"
