@@ -9,7 +9,7 @@ require (
 	github.com/prometheus/client_golang v1.25.0
 	github.com/redis/go-redis/v9 v9.24.1
 	github.com/rs/zerolog v1.35.1
-	github.com/steadybit/extension-kit v1.13.1
+	github.com/steadybit/extension-kit v1.13.2
 	github.com/xdg-go/scram v1.4.0
 	gorm.io/gorm v1.31.2
 )
