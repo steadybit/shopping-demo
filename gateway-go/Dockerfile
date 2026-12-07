@@ -5,7 +5,9 @@
 FROM --platform=$BUILDPLATFORM node:22-alpine AS ui
 WORKDIR /ui
 COPY shopping-ui/package.json shopping-ui/package-lock.json ./
-RUN npm ci --no-audit --no-fund
+# The npm of CI (build.yml), which writes the lock file: the npm of the node
+# image may refuse it.
+RUN npm install -g npm@12 --no-audit --no-fund && npm ci --no-audit --no-fund
 COPY shopping-ui/ ./
 RUN npm run build
 
