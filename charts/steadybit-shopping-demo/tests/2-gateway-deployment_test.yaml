@@ -92,3 +92,29 @@ tests:
     asserts:
       - isKind:
           of: Deployment
+
+  # demo-develop-demo runs toys on ECS and dev-workshop runs fashion elsewhere:
+  # `enabled: false` keeps a service out of this cluster, not out of the shop.
+  - it: a service disabled in this cluster keeps its endpoint
+    set:
+      bestsellerToys:
+        enabled: false
+      bestsellerFashion:
+        enabled: false
+      orders:
+        enabled: false
+      global:
+        endpoints:
+          bestsellerToys: https://ecs.example.com/products
+          bestsellerFashion: https://fashion.example.com
+    documentIndex: 0
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: { name: rest.endpoint.toys, value: "https://ecs.example.com/products" }
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: { name: rest.endpoint.fashion, value: "https://fashion.example.com" }
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content: { name: HEALTH_ORDERS_HOST, value: "" }
