@@ -32,6 +32,7 @@
         <tomcat.version>11.0.29</tomcat.version> <!-- remove when spring boot contains this version -->
         <jackson-bom.version>3.3.0</jackson-bom.version> <!-- remove when spring boot contains this version -->
         <netty-bom.version>4.2.21.Final</netty-bom.version> <!-- remove when spring boot contains this version -->
+        <postgresql.version>42.7.15</postgresql.version> <!-- remove when spring boot contains this version -->
 
         <!--plugins-->
         <maven-compiler-plugin.version>3.16.0</maven-compiler-plugin.version>
@@ -79,6 +80,13 @@
                 <groupId>org.apache.tomcat.embed</groupId>
                 <artifactId>tomcat-embed-websocket</artifactId>
                 <version>${tomcat.version}</version>
+            </dependency>
+            <!-- PostgreSQL JDBC override (CVE-2026-134841 to CVE-2026-134848) - a postgresql.version property override has
+                 no effect on the imported spring-boot-dependencies BOM. Remove when spring boot contains this version. -->
+            <dependency>
+                <groupId>org.postgresql</groupId>
+                <artifactId>postgresql</artifactId>
+                <version>${postgresql.version}</version>
             </dependency>
             <!-- Jackson override (CVE-2026-89425, CVE-2026-68497, CVE-2026-91777) - must be imported before the
                  spring-boot-dependencies BOM to take precedence. Remove when spring boot contains this version. -->
