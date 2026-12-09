@@ -57,23 +57,37 @@ jobs:
           fi
           generation=$(date -u -d "@$friday" +%Y%m%d)
 
-          # Git's hashes of the given folders and files, as they are in this commit.
+          # Git's hashes of the given folders and files, as they are in this commit. A path that does not exist
+          # (renamed, say) fails the job: left out of the hash, its changes would never give a new tag.
           tag() {
-            local hash
-            hash=$(for path in "$@"; do git rev-parse "HEAD:$path"; done | sha256sum | cut -c1-12)
-            echo "$hash-$generation"
+            local path hashes
+            for path in "$@"; do
+              hashes+=$(git rev-parse --verify --quiet "HEAD:$path") || { echo "::error::no $path in this commit" >&2; exit 1; }
+              hashes+=$'\n'
+            done
+            echo "$(printf '%s' "$hashes" | sha256sum | cut -c1-12)-$generation"
           }
 
+          # One assignment each, so that a failing tag() stops the step (bash -e ignores a failure inside an argument).
+          bestseller_fashion=$(tag bestseller-fashion shared pom.xml)
+          bestseller_toys_go=$(tag bestseller-toys-go)
+          checkout_go=$(tag checkout-go)
+          gateway=$(tag gateway shared shopping-ui pom.xml)
+          gateway_go=$(tag gateway-go shopping-ui .dockerignore)
+          hot_deals=$(tag hot-deals shared pom.xml)
+          inventory_go=$(tag inventory-service-mock-go)
+          notification_go=$(tag notification-go)
+          orders_go=$(tag order-go)
           tags=$(jq -cn \
-            --arg bestseller_fashion "$(tag bestseller-fashion shared pom.xml)" \
-            --arg bestseller_toys_go "$(tag bestseller-toys-go)" \
-            --arg checkout_go "$(tag checkout-go)" \
-            --arg gateway "$(tag gateway shared shopping-ui pom.xml)" \
-            --arg gateway_go "$(tag gateway-go shopping-ui .dockerignore)" \
-            --arg hot_deals "$(tag hot-deals shared pom.xml)" \
-            --arg inventory_go "$(tag inventory-service-mock-go)" \
-            --arg notification_go "$(tag notification-go)" \
-            --arg orders_go "$(tag order-go)" \
+            --arg bestseller_fashion "$bestseller_fashion" \
+            --arg bestseller_toys_go "$bestseller_toys_go" \
+            --arg checkout_go "$checkout_go" \
+            --arg gateway "$gateway" \
+            --arg gateway_go "$gateway_go" \
+            --arg hot_deals "$hot_deals" \
+            --arg inventory_go "$inventory_go" \
+            --arg notification_go "$notification_go" \
+            --arg orders_go "$orders_go" \
             '{
               "bestseller-fashion": $bestseller_fashion,
               "bestseller-toys-go": $bestseller_toys_go,
@@ -303,9 +317,13 @@ jobs:
   trigger-deployment:
     name: Trigger Deployment
     needs: [ image-tags, docker-image, release-helm-chart, release-helm-chart-develop ]
+    # main deploys whatever its chart release did: demo-prod deploys a chart version already released, and a release
+    # that fails (a chart change without a version bump) must not stop the images. develop deploys the chart its build
+    # just published, so it needs that release. Other branches deploy nothing.
     if: >-
       ${{ !cancelled() && needs.docker-image.result == 'success' &&
-      (needs.release-helm-chart.result == 'success' || needs.release-helm-chart-develop.result == 'success') }}
+      (github.ref == 'refs/heads/main' ||
+      (github.ref == 'refs/heads/develop' && needs.release-helm-chart-develop.result == 'success')) }}
     runs-on: ubuntu-latest
     concurrency: deploy-to-demo
     steps:
