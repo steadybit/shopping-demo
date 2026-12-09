@@ -31,6 +31,63 @@ jobs:
             relevant:
               - '!.trivyignore-*.yml'
 
+  # One tag per image, which changes only when what the image is built from changes, so a deploy restarts only the
+  # services whose image changed. The tag is a hash of the files the image is built from, then the date of the
+  # latest Friday 05:00 UTC: weekly-rebuild.yml builds develop and main at that time, and the new date makes every
+  # image be built again once a week, with the base image's and Alpine's fixes. Without the date, the first build
+  # after a weekly rebuild would find the older image under the same tag and deploy it again.
+  # The inputs of each image follow its Dockerfile, its build context and its Maven modules. Keep them in step with
+  # the matrix of docker-image.
+  image-tags:
+    runs-on: ubuntu-latest
+    outputs:
+      tags: ${{ steps.tags.outputs.tags }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Compute the tag of each image
+        id: tags
+        run: |
+          now=$(date -u +%s)
+          # Days since the last Friday: 0 on Friday, 1 on Saturday, 6 on Thursday.
+          days_back=$(( ($(date -u +%u) + 2) % 7 ))
+          friday=$(date -u -d "$(date -u +%F) 05:00 UTC - ${days_back} days" +%s)
+          if [ "$friday" -gt "$now" ]; then
+            friday=$(( friday - 7 * 86400 ))
+          fi
+          generation=$(date -u -d "@$friday" +%Y%m%d)
+
+          # Git's hashes of the given folders and files, as they are in this commit.
+          tag() {
+            local hash
+            hash=$(for path in "$@"; do git rev-parse "HEAD:$path"; done | sha256sum | cut -c1-12)
+            echo "$hash-$generation"
+          }
+
+          tags=$(jq -cn \
+            --arg bestseller_fashion "$(tag bestseller-fashion shared pom.xml)" \
+            --arg bestseller_toys_go "$(tag bestseller-toys-go)" \
+            --arg checkout_go "$(tag checkout-go)" \
+            --arg gateway "$(tag gateway shared shopping-ui pom.xml)" \
+            --arg gateway_go "$(tag gateway-go shopping-ui .dockerignore)" \
+            --arg hot_deals "$(tag hot-deals shared pom.xml)" \
+            --arg inventory_go "$(tag inventory-service-mock-go)" \
+            --arg notification_go "$(tag notification-go)" \
+            --arg orders_go "$(tag order-go)" \
+            '{
+              "bestseller-fashion": $bestseller_fashion,
+              "bestseller-toys-go": $bestseller_toys_go,
+              "checkout-go": $checkout_go,
+              "gateway": $gateway,
+              "gateway-go": $gateway_go,
+              "hot-deals": $hot_deals,
+              "inventory-go": $inventory_go,
+              "notification-go": $notification_go,
+              "orders-go": $orders_go
+            }')
+          echo "tags=$tags" >> "$GITHUB_OUTPUT"
+          echo "$tags" | jq .
+
   build:
     needs: [ changes ]
     if: ${{ !cancelled() && github.event_name != 'pull_request' && needs.changes.outputs.relevant != 'false' }}
@@ -103,15 +160,20 @@ jobs:
     name: Docker Image steadybit/${{ matrix.image.name || matrix.image.folder }}
     timeout-minutes: 20
     runs-on: ubuntu-latest
-    needs: [ build ]
+    needs: [ build, image-tags ]
     # Without a status function, the implied success() skips this job whenever an upstream job was skipped, as
     # "changes" is on every run that isn't a push (e.g. a manual rebuild), so no image would be built.
-    if: ${{ !cancelled() && needs.build.result == 'success' }}
+    if: ${{ !cancelled() && needs.build.result == 'success' && needs.image-tags.result == 'success' }}
     permissions:
       contents: read
       packages: write
       # Docker Hub login as the workflow, without a stored password.
       id-token: write
+    env:
+      IMAGE_NAME: ${{ matrix.image.name || matrix.image.folder }}
+      # See the job image-tags.
+      CONTENT_TAG: ${{ fromJSON(needs.image-tags.outputs.tags)[matrix.image.name || matrix.image.folder] }}
+      PUBLISH: ${{ github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main' }}
     strategy:
       matrix:
         image:
@@ -127,12 +189,6 @@ jobs:
           - {folder: order-go, name: orders-go}
     steps:
       - uses: actions/checkout@v7
-
-      - name: Download JARs
-        uses: actions/download-artifact@v8
-        with:
-          name: demo-jars
-          path: .
 
       # Docker Hub exchanges the identity of this job for a token that lasts a few minutes and may
       # only push the images of this repository. The connection id names the OIDC connection of
@@ -158,7 +214,44 @@ jobs:
       - uses: docker/setup-qemu-action@v4
       - uses: docker/setup-buildx-action@v4
 
+      # On develop and main, an image whose inputs have not changed this week already exists under its content tag,
+      # in both registries. It is not built again: it only gets this build's branch and commit tags, so the deploy
+      # leaves its pods alone. Other branches always build, to check the Dockerfile.
+      - name: Look for the image of the same inputs
+        id: existing
+        if: env.PUBLISH == 'true'
+        env:
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          if docker buildx imagetools inspect "docker.io/steadybit/$IMAGE_NAME:$CONTENT_TAG" > /dev/null &&
+             docker buildx imagetools inspect "ghcr.io/$OWNER/$IMAGE_NAME:$CONTENT_TAG" > /dev/null; then
+            echo "found=true" >> "$GITHUB_OUTPUT"
+            echo "::notice::$IMAGE_NAME:$CONTENT_TAG exists, not built again"
+          else
+            echo "found=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Tag the existing image
+        if: steps.existing.outputs.found == 'true'
+        env:
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          for repository in "docker.io/steadybit/$IMAGE_NAME" "ghcr.io/$OWNER/$IMAGE_NAME"; do
+            docker buildx imagetools create \
+              --tag "$repository:$GITHUB_REF_NAME" \
+              --tag "$repository:$GITHUB_SHA" \
+              "$repository:$CONTENT_TAG"
+          done
+
+      - name: Download JARs
+        if: steps.existing.outputs.found != 'true'
+        uses: actions/download-artifact@v8
+        with:
+          name: demo-jars
+          path: .
+
       - name: Extract metadata (tags, labels) for Docker
+        if: steps.existing.outputs.found != 'true'
         id: meta
         uses: docker/metadata-action@v6
         with:
@@ -174,8 +267,10 @@ jobs:
             type=ref,event=tag
             type=ref,event=pr
             type=sha,format=long,prefix=
+            type=raw,value=${{ env.CONTENT_TAG }},enable=${{ env.PUBLISH }}
 
       - name: Build Docker image
+        if: steps.existing.outputs.found != 'true'
         uses: docker/build-push-action@v7
         env:
           DOCKER_BUILD_RECORD_UPLOAD: "false"
@@ -202,24 +297,44 @@ jobs:
           FOLDER: ${{ matrix.image.folder }}
         run: snyk container monitor --org="$SNYK_ORG_ID" "$IMAGE:$GITHUB_REF_NAME" --file="$FOLDER/Dockerfile" --target-reference="$GITHUB_REF_NAME"
 
+  # Sent once the images and the chart of this commit are published. The payload says what to deploy: the commit, the
+  # chart version and the tag of each image (job image-tags). demo-infrastructure writes them into Git, and ArgoCD
+  # deploys them; a deploy that still runs helm ignores the payload.
   trigger-deployment:
     name: Trigger Deployment
-    needs: [docker-image]
-    if: ${{ !cancelled() && needs.docker-image.result == 'success' }}
+    needs: [ image-tags, docker-image, release-helm-chart, release-helm-chart-develop ]
+    if: >-
+      ${{ !cancelled() && needs.docker-image.result == 'success' &&
+      (needs.release-helm-chart.result == 'success' || needs.release-helm-chart-develop.result == 'success') }}
     runs-on: ubuntu-latest
     concurrency: deploy-to-demo
     steps:
-      - name: Dispatch event to trigger deployment to DEMO_DEVELOP
-        if: github.ref == 'refs/heads/develop'
-        run: |
-          curl -XPOST -u "${{ secrets.PAT_USERNAME}}:${{secrets.PAT_TOKEN}}" -H "Accept: application/vnd.github.everest-preview+json"  -H "Content-Type: application/json" https://api.github.com/repos/steadybit/demo-infrastructure/dispatches --data '{"event_type": "deploy-to-demo-develop-demo"}'
-#          curl -XPOST -u "${{ secrets.PAT_USERNAME}}:${{secrets.PAT_TOKEN}}" -H "Accept: application/vnd.github.everest-preview+json"  -H "Content-Type: application/json" https://api.github.com/repos/steadybit/demo-infrastructure/dispatches --data '{"event_type": "deploy-to-dev-demo"}'
-#          curl -XPOST -u "${{ secrets.PAT_USERNAME}}:${{secrets.PAT_TOKEN}}" -H "Accept: application/vnd.github.everest-preview+json"  -H "Content-Type: application/json" https://api.github.com/repos/steadybit/demo-infrastructure/dispatches --data '{"event_type": "deploy-to-sandbox-demo"}'
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: charts/steadybit-shopping-demo/Chart.yaml
+          sparse-checkout-cone-mode: false
 
-      - name: Dispatch event to trigger deployment to PROD
-        if: github.ref == 'refs/heads/main'
+      - name: Dispatch the deployment
+        env:
+          PAT_USERNAME: ${{ secrets.PAT_USERNAME }}
+          PAT_TOKEN: ${{ secrets.PAT_TOKEN }}
+          TAGS: ${{ needs.image-tags.outputs.tags }}
+          DEVELOP_CHART_VERSION: ${{ needs.release-helm-chart-develop.outputs.version }}
         run: |
-          curl -XPOST -u "${{ secrets.PAT_USERNAME}}:${{secrets.PAT_TOKEN}}" -H "Accept: application/vnd.github.everest-preview+json"  -H "Content-Type: application/json" https://api.github.com/repos/steadybit/demo-infrastructure/dispatches --data '{"event_type": "deploy-to-demo-prod"}'
+          if [ "$GITHUB_REF" = refs/heads/develop ]; then
+            event=deploy-to-demo-develop-demo
+            chart_version=$DEVELOP_CHART_VERSION
+          else
+            event=deploy-to-demo-prod
+            # main deploys the released chart of the version in Chart.yaml.
+            chart_version=$(grep '^version:' charts/steadybit-shopping-demo/Chart.yaml | awk '{print $2}')
+          fi
+          jq -n --arg event "$event" --arg sha "$GITHUB_SHA" --arg chart "$chart_version" --argjson tags "$TAGS" \
+            '{event_type: $event, client_payload: {sha: $sha, chart_version: $chart, tags: $tags}}' |
+            tee /dev/stderr |
+            curl -fsS -XPOST -u "$PAT_USERNAME:$PAT_TOKEN" \
+              -H "Accept: application/vnd.github+json" -H "Content-Type: application/json" \
+              https://api.github.com/repos/steadybit/demo-infrastructure/dispatches --data @-
 
   build-fashion-lambda:
     name: "Build and Upload fashion-bestseller Lambda"
@@ -371,6 +486,8 @@ jobs:
     runs-on: ubuntu-latest
     needs: [ test-helm-charts ]
     if: ${{ !cancelled() && needs.test-helm-charts.result == 'success' && github.ref == 'refs/heads/develop' }}
+    outputs:
+      version: ${{ steps.version.outputs.version }}
 
     permissions:
       contents: write
@@ -392,12 +509,17 @@ jobs:
         with:
           version: v3.12.2
 
+      # A prerelease of the next patch version: it sorts above the last release, which a prerelease of the same
+      # version does not (1.4.0-develop.x < 1.4.0, so helm --devel picked the release), and below the next release.
       - name: Set develop chart version
+        id: version
         run: |
           CHART_VERSION=$(grep '^version:' charts/steadybit-shopping-demo/Chart.yaml | awk '{print $2}')
-          DEV_VERSION="${CHART_VERSION}-develop.$(date +%Y%m%d%H%M%S)"
+          IFS=. read -r MAJOR MINOR PATCH <<< "$CHART_VERSION"
+          DEV_VERSION="${MAJOR}.${MINOR}.$((PATCH + 1))-develop.$(date +%Y%m%d%H%M%S)"
           sed -i "s/^version: .*/version: ${DEV_VERSION}/" charts/steadybit-shopping-demo/Chart.yaml
-          echo "DEV_VERSION=${DEV_VERSION}" >> $GITHUB_ENV
+          echo "DEV_VERSION=${DEV_VERSION}" >> "$GITHUB_ENV"
+          echo "version=${DEV_VERSION}" >> "$GITHUB_OUTPUT"
 
       - name: Package chart
         run: |

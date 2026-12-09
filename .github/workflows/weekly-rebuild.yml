@@ -1,0 +1,25 @@
+name: Weekly rebuild
+
+# Every Friday at 05:00 UTC (06:00 in Berlin in winter, 07:00 in summer), builds develop and main. The image tags
+# carry the date of the latest Friday 05:00 UTC (build.yml, job image-tags), so these builds find no image under the
+# new tags and build every image again, with the fixes of its base image and of Alpine. Images are otherwise built
+# only when what they are built from changes, so this is when every service restarts once on the demo clusters.
+# GitHub may start a scheduled run late, never early.
+on:
+  schedule:
+    - cron: '0 5 * * 5'
+  workflow_dispatch:
+
+permissions:
+  actions: write
+
+jobs:
+  rebuild:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Build develop and main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh workflow run build.yml --repo "$GITHUB_REPOSITORY" --ref develop
+          gh workflow run build.yml --repo "$GITHUB_REPOSITORY" --ref main
