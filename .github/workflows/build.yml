@@ -317,8 +317,8 @@ jobs:
   trigger-deployment:
     name: Trigger Deployment
     needs: [ image-tags, docker-image, release-helm-chart, release-helm-chart-develop ]
-    # main deploys whatever its chart release did: demo-prod deploys a chart version already released, and a release
-    # that fails (a chart change without a version bump) must not stop the images. develop deploys the chart its build
+    # main deploys whatever its chart release did: a release that fails (a chart change without a version bump) must
+    # not stop the images, which then go out with the newest released chart. develop deploys the chart its build
     # just published, so it needs that release. Other branches deploy nothing.
     if: >-
       ${{ !cancelled() && needs.docker-image.result == 'success' &&
@@ -338,14 +338,30 @@ jobs:
           PAT_TOKEN: ${{ secrets.PAT_TOKEN }}
           TAGS: ${{ needs.image-tags.outputs.tags }}
           DEVELOP_CHART_VERSION: ${{ needs.release-helm-chart-develop.outputs.version }}
+          RELEASE_RESULT: ${{ needs.release-helm-chart.result }}
         run: |
+          set -euo pipefail
           if [ "$GITHUB_REF" = refs/heads/develop ]; then
             event=deploy-to-demo-develop-demo
             chart_version=$DEVELOP_CHART_VERSION
           else
             event=deploy-to-demo-prod
-            # main deploys the released chart of the version in Chart.yaml.
+            # main deploys the released chart of the version in Chart.yaml. If the release did not succeed, that
+            # version may not exist (a bump whose release failed), and the deploy would wait for it in vain: deploy
+            # the newest released chart instead, so the images still go out. Read from index.yaml, which already
+            # serves that older version (a version released seconds ago may not be served yet, hence the result).
             chart_version=$(grep '^version:' charts/steadybit-shopping-demo/Chart.yaml | awk '{print $2}')
+            if [ "$RELEASE_RESULT" != success ]; then
+              released=$(curl -fsS https://steadybit.github.io/shopping-demo/index.yaml |
+                yq '.entries["steadybit-shopping-demo"][].version | select(test("^[0-9]+[.][0-9]+[.][0-9]+$"))' |
+                sort -V | tail -n 1)
+              if [ -z "$released" ]; then
+                echo "::error::the chart release did not succeed ($RELEASE_RESULT) and index.yaml lists no released chart"
+                exit 1
+              fi
+              echo "::warning::the chart release did not succeed ($RELEASE_RESULT): deploying chart $released, the newest released, instead of $chart_version"
+              chart_version=$released
+            fi
           fi
           jq -n --arg event "$event" --arg sha "$GITHUB_SHA" --arg chart "$chart_version" --argjson tags "$TAGS" \
             '{event_type: $event, client_payload: {sha: $sha, chart_version: $chart, tags: $tags}}' |
@@ -544,14 +560,27 @@ jobs:
           helm dependency build charts/steadybit-shopping-demo
           helm package charts/steadybit-shopping-demo -d /tmp/chart-packages
 
+      # The develop deploy needs this release, and other builds push to gh-pages too (another develop build, main's
+      # chart-releaser). A push rejected because gh-pages moved is retried on top of the new gh-pages, with the index
+      # merged again, so a close build does not skip a deploy. No concurrency group: GitHub keeps one pending run per
+      # group and would cancel the older one, which can be main's chart release.
       - name: Upload chart to gh-pages
         run: |
-          DEV_VERSION="${{ env.DEV_VERSION }}"
+          set -euo pipefail
           git checkout -- charts/steadybit-shopping-demo/Chart.yaml
-          git checkout gh-pages
-          cp /tmp/chart-packages/*.tgz .
-          helm repo index . --url https://steadybit.github.io/shopping-demo --merge index.yaml
-          git add -- *.tgz index.yaml
-          git commit -m "Release develop chart ${DEV_VERSION}"
-          git push origin gh-pages
+          for attempt in 1 2 3 4 5; do
+            git fetch -q origin gh-pages
+            git checkout -q -B gh-pages origin/gh-pages
+            cp /tmp/chart-packages/*.tgz .
+            helm repo index . --url https://steadybit.github.io/shopping-demo --merge index.yaml
+            git add -- *.tgz index.yaml
+            git commit -q -m "Release develop chart ${DEV_VERSION}"
+            if git push -q origin gh-pages; then
+              exit 0
+            fi
+            echo "::notice::gh-pages moved during attempt $attempt, retrying on top of it"
+            sleep $((attempt * 5))
+          done
+          echo "::error::could not push the develop chart ${DEV_VERSION} to gh-pages after 5 attempts"
+          exit 1
 
