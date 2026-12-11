@@ -36,12 +36,16 @@ jobs:
   # latest Friday 05:00 UTC: weekly-rebuild.yml builds develop and main at that time, and the new date makes every
   # image be built again once a week, with the base image's and Alpine's fixes. Without the date, the first build
   # after a weekly rebuild would find the older image under the same tag and deploy it again.
-  # The inputs of each image follow its Dockerfile, its build context and its Maven modules. Keep them in step with
-  # the matrix of docker-image.
+  # The inputs of each image follow its Dockerfile, its build context and its Maven modules.
+  #
+  # The step's table is the one list of the demo's images: docker-image builds from it, and the deploy gets from
+  # it where the chart reads each tag. A new image is one line there, and its values in the chart.
   image-tags:
     runs-on: ubuntu-latest
     outputs:
       tags: ${{ steps.tags.outputs.tags }}
+      values: ${{ steps.tags.outputs.values }}
+      matrix: ${{ steps.tags.outputs.matrix }}
     steps:
       - uses: actions/checkout@v7
 
@@ -68,39 +72,44 @@ jobs:
             echo "$(printf '%s' "$hashes" | sha256sum | cut -c1-12)-$generation"
           }
 
-          # One assignment each, so that a failing tag() stops the step (bash -e ignores a failure inside an argument).
-          bestseller_fashion=$(tag bestseller-fashion shared pom.xml)
-          bestseller_toys_go=$(tag bestseller-toys-go)
-          checkout_go=$(tag checkout-go)
-          gateway=$(tag gateway shared shopping-ui pom.xml)
-          gateway_go=$(tag gateway-go shopping-ui .dockerignore)
-          hot_deals=$(tag hot-deals shared pom.xml)
-          inventory_go=$(tag inventory-service-mock-go)
-          notification_go=$(tag notification-go)
-          orders_go=$(tag order-go)
-          tags=$(jq -cn \
-            --arg bestseller_fashion "$bestseller_fashion" \
-            --arg bestseller_toys_go "$bestseller_toys_go" \
-            --arg checkout_go "$checkout_go" \
-            --arg gateway "$gateway" \
-            --arg gateway_go "$gateway_go" \
-            --arg hot_deals "$hot_deals" \
-            --arg inventory_go "$inventory_go" \
-            --arg notification_go "$notification_go" \
-            --arg orders_go "$orders_go" \
-            '{
-              "bestseller-fashion": $bestseller_fashion,
-              "bestseller-toys-go": $bestseller_toys_go,
-              "checkout-go": $checkout_go,
-              "gateway": $gateway,
-              "gateway-go": $gateway_go,
-              "hot-deals": $hot_deals,
-              "inventory-go": $inventory_go,
-              "notification-go": $notification_go,
-              "orders-go": $orders_go
-            }')
-          echo "tags=$tags" >> "$GITHUB_OUTPUT"
-          echo "$tags" | jq .
+          # The images of the demo, one per line: its name, the folder of its Dockerfile, its build context, where
+          # the chart reads its tag, then the folders and files it is built from. gateway-go is built from the
+          # repository root, for the shopping UI it serves.
+          images='
+            bestseller-fashion  bestseller-fashion         bestseller-fashion         bestsellerFashion.image.tag  bestseller-fashion shared pom.xml
+            bestseller-toys-go  bestseller-toys-go         bestseller-toys-go         bestsellerToys.image.tag     bestseller-toys-go
+            checkout-go         checkout-go                checkout-go                checkout.image.tag           checkout-go
+            gateway             gateway                    gateway                    gateway.image.tag            gateway shared shopping-ui pom.xml
+            gateway-go          gateway-go                 .                          gateway.goImage.tag          gateway-go shopping-ui .dockerignore
+            hot-deals           hot-deals                  hot-deals                  hotDeals.image.tag           hot-deals shared pom.xml
+            inventory-go        inventory-service-mock-go  inventory-service-mock-go  inventory.image.tag          inventory-service-mock-go
+            notification-go     notification-go            notification-go            notification.image.tag       notification-go
+            orders-go           order-go                   order-go                   orders.image.tag             order-go
+          '
+
+          # tags: image name -> tag. values: the same tags as chart values, sent with the deploy. matrix: what
+          # docker-image builds.
+          tags='{}'
+          values='{}'
+          matrix='[]'
+          while read -r name folder context key inputs; do
+            [ -n "$name" ] || continue
+            # Its own assignment, so that a failing tag() stops the step (bash -e ignores a failure inside an
+            # argument). The inputs are split into words on purpose.
+            # shellcheck disable=SC2086
+            image_tag=$(tag $inputs)
+            tags=$(jq -c --arg name "$name" --arg tag "$image_tag" '.[$name] = $tag' <<<"$tags")
+            values=$(jq -c --arg key "$key" --arg tag "$image_tag" 'setpath($key | split("."); $tag)' <<<"$values")
+            matrix=$(jq -c --arg name "$name" --arg folder "$folder" --arg context "$context" \
+              '. + [{name: $name, folder: $folder, context: $context}]' <<<"$matrix")
+          done <<<"$images"
+          {
+            echo "tags=$tags"
+            echo "values=$values"
+            echo "matrix=$matrix"
+          } >> "$GITHUB_OUTPUT"
+          jq . <<<"$tags"
+          jq . <<<"$values"
 
   build:
     needs: [ changes ]
@@ -190,17 +199,8 @@ jobs:
       PUBLISH: ${{ github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main' }}
     strategy:
       matrix:
-        image:
-          - {folder: bestseller-fashion}
-          - {folder: bestseller-toys-go}
-          - {folder: checkout-go}
-          - {folder: gateway}
-          # Built from the repository root, for the shopping UI it serves.
-          - {folder: gateway-go, context: .}
-          - {folder: hot-deals}
-          - {folder: inventory-service-mock-go, name: inventory-go}
-          - {folder: notification-go}
-          - {folder: order-go, name: orders-go}
+        # name, folder and context of each image, from the table of image-tags.
+        image: ${{ fromJSON(needs.image-tags.outputs.matrix) }}
     steps:
       - uses: actions/checkout@v7
 
@@ -337,6 +337,7 @@ jobs:
           PAT_USERNAME: ${{ secrets.PAT_USERNAME }}
           PAT_TOKEN: ${{ secrets.PAT_TOKEN }}
           TAGS: ${{ needs.image-tags.outputs.tags }}
+          VALUES: ${{ needs.image-tags.outputs.values }}
           DEVELOP_CHART_VERSION: ${{ needs.release-helm-chart-develop.outputs.version }}
           RELEASE_RESULT: ${{ needs.release-helm-chart.result }}
         run: |
@@ -363,8 +364,10 @@ jobs:
               chart_version=$released
             fi
           fi
-          jq -n --arg event "$event" --arg sha "$GITHUB_SHA" --arg chart "$chart_version" --argjson tags "$TAGS" \
-            '{event_type: $event, client_payload: {sha: $sha, chart_version: $chart, tags: $tags}}' |
+          # values: the tag of each image where the chart reads it, which demo-infrastructure writes into its deploy
+          # file as it is. tags (by image name) is what it read before; to be dropped once it reads values.
+          jq -n --arg event "$event" --arg sha "$GITHUB_SHA" --arg chart "$chart_version" --argjson tags "$TAGS" --argjson values "$VALUES" \
+            '{event_type: $event, client_payload: {sha: $sha, chart_version: $chart, tags: $tags, values: $values}}' |
             tee /dev/stderr |
             curl -fsS -XPOST -u "$PAT_USERNAME:$PAT_TOKEN" \
               -H "Accept: application/vnd.github+json" -H "Content-Type: application/json" \
