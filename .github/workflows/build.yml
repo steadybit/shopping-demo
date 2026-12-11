@@ -199,8 +199,9 @@ jobs:
       PUBLISH: ${{ github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main' }}
     strategy:
       matrix:
-        # name, folder and context of each image, from the table of image-tags.
-        image: ${{ fromJSON(needs.image-tags.outputs.matrix) }}
+        # name, folder and context of each image, from the table of image-tags. Empty when image-tags failed: the
+        # job is then skipped by its condition, with image-tags' own error as the only one.
+        image: ${{ fromJSON(needs.image-tags.outputs.matrix || '[]') }}
     steps:
       - uses: actions/checkout@v7
 
