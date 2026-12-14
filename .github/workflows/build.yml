@@ -337,7 +337,6 @@ jobs:
         env:
           PAT_USERNAME: ${{ secrets.PAT_USERNAME }}
           PAT_TOKEN: ${{ secrets.PAT_TOKEN }}
-          TAGS: ${{ needs.image-tags.outputs.tags }}
           VALUES: ${{ needs.image-tags.outputs.values }}
           DEVELOP_CHART_VERSION: ${{ needs.release-helm-chart-develop.outputs.version }}
           RELEASE_RESULT: ${{ needs.release-helm-chart.result }}
@@ -366,9 +365,9 @@ jobs:
             fi
           fi
           # values: the tag of each image where the chart reads it, which demo-infrastructure writes into its deploy
-          # file as it is. tags (by image name) is what it read before; to be dropped once it reads values.
-          jq -n --arg event "$event" --arg sha "$GITHUB_SHA" --arg chart "$chart_version" --argjson tags "$TAGS" --argjson values "$VALUES" \
-            '{event_type: $event, client_payload: {sha: $sha, chart_version: $chart, tags: $tags, values: $values}}' |
+          # file as it is.
+          jq -n --arg event "$event" --arg sha "$GITHUB_SHA" --arg chart "$chart_version" --argjson values "$VALUES" \
+            '{event_type: $event, client_payload: {sha: $sha, chart_version: $chart, values: $values}}' |
             tee /dev/stderr |
             curl -fsS -XPOST -u "$PAT_USERNAME:$PAT_TOKEN" \
               -H "Accept: application/vnd.github+json" -H "Content-Type: application/json" \
