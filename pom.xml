@@ -30,7 +30,7 @@
         <spring-boot.version>4.2.0</spring-boot.version>
         <lombok.version>1.18.48</lombok.version>
         <tomcat.version>11.0.30</tomcat.version> <!-- remove when spring boot contains this version -->
-        <jackson-bom.version>3.3.0</jackson-bom.version> <!-- remove when spring boot contains this version -->
+        <jackson-bom.version>3.3.1</jackson-bom.version> <!-- remove when spring boot contains this version -->
         <netty-bom.version>4.2.22.Final</netty-bom.version> <!-- remove when spring boot contains this version -->
         <postgresql.version>42.7.15</postgresql.version> <!-- remove when spring boot contains this version -->
 
