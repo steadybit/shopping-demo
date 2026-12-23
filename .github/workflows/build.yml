@@ -8,6 +8,11 @@ on:
     paths:
       - 'charts/**'
   workflow_dispatch:
+    inputs:
+      force_rebuild:
+        description: 'Build every image again, also those whose inputs have not changed (for base image and OS package fixes)'
+        type: boolean
+        default: false
 
 jobs:
   # Skips the jobs of a push that changes nothing but trivy ignores. A paths-ignore filter would skip the
@@ -232,9 +237,12 @@ jobs:
       # On develop and main, an image whose inputs have not changed this week already exists under its content tag,
       # in both registries. It is not built again: it only gets this build's branch and commit tags, so the deploy
       # leaves its pods alone. Other branches always build, to check the Dockerfile.
+      # A forced rebuild skips the lookup and pushes a new image under the same content tag, for a fix in the base
+      # image or its OS packages that can't wait for the weekly rebuild. The tag stays, so the deploy still leaves the
+      # pods alone: they run the new image once they are restarted.
       - name: Look for the image of the same inputs
         id: existing
-        if: env.PUBLISH == 'true'
+        if: env.PUBLISH == 'true' && inputs.force_rebuild != true
         env:
           OWNER: ${{ github.repository_owner }}
         run: |
