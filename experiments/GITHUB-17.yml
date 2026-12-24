@@ -1,6 +1,8 @@
 name: Onlineshop survives outage of hot-deals
 team: GITHUB
 environment: GitHubAction / Onlineshop
+tags:
+  - no-sync
 lanes:
   - steps:
       - type: wait
