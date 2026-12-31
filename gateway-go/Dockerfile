@@ -2,7 +2,7 @@
 #   docker build -f gateway-go/Dockerfile .
 
 # The UI, built once on the build platform: it is the same for every architecture.
-FROM --platform=$BUILDPLATFORM node:22-alpine AS ui
+FROM --platform=$BUILDPLATFORM node:26-alpine AS ui
 WORKDIR /ui
 COPY shopping-ui/package.json shopping-ui/package-lock.json ./
 # The npm of CI (build.yml), which writes the lock file: the npm of the node
